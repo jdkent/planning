@@ -398,6 +398,23 @@ def parse_due_month(due_on):
         return None
 
 
+def pick_iteration_id(due_date, current_iteration, next_iteration):
+    if not due_date:
+        return None
+
+    today = dt.date.today()
+    current_month = (today.year, today.month)
+    next_month_date = (today.replace(day=1) + dt.timedelta(days=32)).replace(day=1)
+    next_month = (next_month_date.year, next_month_date.month)
+    issue_month = (due_date.year, due_date.month)
+
+    if current_iteration and issue_month == current_month:
+        return current_iteration["id"]
+    if next_iteration and issue_month == next_month:
+        return next_iteration["id"]
+    return None
+
+
 def get_iteration_window(iterations):
     if not iterations:
         return None, None
@@ -461,12 +478,17 @@ def main():
     discussion_status = os.getenv("DISCUSSION_STATUS", status_backlog)
     discussion_repos_raw = os.getenv("DISCUSSIONS_REPOS", "").strip()
 
-    milestone_repo = os.getenv("MILESTONE_REPO", "neurostuff/neurostore")
     iteration_field_name = os.getenv("ITERATION_FIELD_NAME", "Iteration")
+    milestone_repos_raw = os.getenv("MILESTONE_REPOS", "").strip()
 
     repos = load_repos(repo_path)
     if not repos:
         die(f"No repos found in {repo_path}")
+
+    if milestone_repos_raw:
+        milestone_repos = [r.strip() for r in milestone_repos_raw.split(",") if r.strip()]
+    else:
+        milestone_repos = list(dict.fromkeys(repos))
 
     project = get_project(project_owner, project_number, token)
     project_id = project["id"]
@@ -560,35 +582,19 @@ def main():
                 )
                 issues_updated += 1
 
-            if repo == milestone_repo and iteration_field and issue.get("milestone"):
+            if repo in milestone_repos and iteration_field and issue.get("milestone"):
                 due_date = parse_due_month(issue["milestone"].get("due_on"))
-                if due_date:
-                    today = dt.date.today()
-                    current_month = (today.year, today.month)
-                    next_month_date = (today.replace(day=1) + dt.timedelta(days=32)).replace(day=1)
-                    next_month = (next_month_date.year, next_month_date.month)
-                    issue_month = (due_date.year, due_date.month)
-
-                    if current_iteration and issue_month == current_month:
-                        update_iteration(
-                            project_id,
-                            item_id,
-                            iteration_field["id"],
-                            current_iteration["id"],
-                            token,
-                            dry_run=dry_run,
-                        )
-                        iteration_updated += 1
-                    elif next_iteration and issue_month == next_month:
-                        update_iteration(
-                            project_id,
-                            item_id,
-                            iteration_field["id"],
-                            next_iteration["id"],
-                            token,
-                            dry_run=dry_run,
-                        )
-                        iteration_updated += 1
+                iteration_id = pick_iteration_id(due_date, current_iteration, next_iteration)
+                if iteration_id:
+                    update_iteration(
+                        project_id,
+                        item_id,
+                        iteration_field["id"],
+                        iteration_id,
+                        token,
+                        dry_run=dry_run,
+                    )
+                    iteration_updated += 1
 
         if not include_prs:
             continue
@@ -631,6 +637,20 @@ def main():
                         dry_run=dry_run,
                     )
                     prs_updated += 1
+
+            if repo in milestone_repos and iteration_field and pr.get("milestone"):
+                due_date = parse_due_month(pr["milestone"].get("due_on"))
+                iteration_id = pick_iteration_id(due_date, current_iteration, next_iteration)
+                if iteration_id:
+                    update_iteration(
+                        project_id,
+                        item_id,
+                        iteration_field["id"],
+                        iteration_id,
+                        token,
+                        dry_run=dry_run,
+                    )
+                    iteration_updated += 1
 
     if sync_discussions:
         if discussion_repos_raw:
