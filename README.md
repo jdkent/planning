@@ -22,7 +22,7 @@ If your org uses SSO, authorize the token for that org.
 - Sets issue status to `Done` when the issue is closed.
 - Sets PR status to `In review` when open and `Done` when closed.
 - Adds discussions from repos in `repos.txt` as draft items in the project.
-- Maps issues and PRs with milestones due this month to the current iteration and next month to the next iteration.
+- Maps issues and PRs with milestones to the iteration whose date range contains the milestone due date.
 
 ## Local run
 

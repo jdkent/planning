@@ -398,20 +398,18 @@ def parse_due_month(due_on):
         return None
 
 
-def pick_iteration_id(due_date, current_iteration, next_iteration):
-    if not due_date:
+def find_iteration_for_date(due_date, iterations):
+    if not due_date or not iterations:
         return None
 
-    today = dt.date.today()
-    current_month = (today.year, today.month)
-    next_month_date = (today.replace(day=1) + dt.timedelta(days=32)).replace(day=1)
-    next_month = (next_month_date.year, next_month_date.month)
-    issue_month = (due_date.year, due_date.month)
-
-    if current_iteration and issue_month == current_month:
-        return current_iteration["id"]
-    if next_iteration and issue_month == next_month:
-        return next_iteration["id"]
+    for it in iterations:
+        try:
+            start = dt.date.fromisoformat(it["startDate"])
+        except ValueError:
+            continue
+        end = start + dt.timedelta(days=it["duration"])
+        if start <= due_date < end:
+            return it
     return None
 
 
@@ -510,6 +508,7 @@ def main():
         if name not in status_options:
             die(f"Status option '{name}' not found in field '{status_field_name}'")
 
+    iterations = []
     current_iteration, next_iteration = (None, None)
     if iteration_field:
         iterations = iteration_field.get("configuration", {}).get("iterations", [])
@@ -584,13 +583,13 @@ def main():
 
             if repo in milestone_repos and iteration_field and issue.get("milestone"):
                 due_date = parse_due_month(issue["milestone"].get("due_on"))
-                iteration_id = pick_iteration_id(due_date, current_iteration, next_iteration)
-                if iteration_id:
+                iteration = find_iteration_for_date(due_date, iterations)
+                if iteration:
                     update_iteration(
                         project_id,
                         item_id,
                         iteration_field["id"],
-                        iteration_id,
+                        iteration["id"],
                         token,
                         dry_run=dry_run,
                     )
@@ -640,13 +639,13 @@ def main():
 
             if repo in milestone_repos and iteration_field and pr.get("milestone"):
                 due_date = parse_due_month(pr["milestone"].get("due_on"))
-                iteration_id = pick_iteration_id(due_date, current_iteration, next_iteration)
-                if iteration_id:
+                iteration = find_iteration_for_date(due_date, iterations)
+                if iteration:
                     update_iteration(
                         project_id,
                         item_id,
                         iteration_field["id"],
-                        iteration_id,
+                        iteration["id"],
                         token,
                         dry_run=dry_run,
                     )
